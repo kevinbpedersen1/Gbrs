@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+
+<html lang="da">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Atleten – Kevin Pedersen</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;900&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap">
+  <script src="https://unpkg.com/react@18.2.0/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18.2.0/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone@7.23.2/babel.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { background: #F5F4F0; font-family: 'DM Sans', sans-serif; -webkit-text-size-adjust: 100%; }
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    input[type=number] { -moz-appearance: textfield; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    // ═══════════════════════════════════════════════════════════
+    // CONFIG
+    // ═══════════════════════════════════════════════════════════
+    const BW  = 95;
+    const KEY = "atleten_v1";
+
+    const C = {
+      bg: "#F5F4F0", card: "#FFFFFF", border: "#E4E3DB",
+      text: "#111111", soft: "#888880",
+      blue: "#1D4ED8", green: "#16A34A",
+      red: "#DC2626", purple: "#7C3AED", amber: "#D97706",
+    };
+
+    // ═══════════════════════════════════════════════════════════
+    // TRAINING PLAN
+    // ═══════════════════════════════════════════════════════════
+    const PLAN = {
+      2026: [
+        { period: "18. maj – 28. jun", weeks: 6,  name: "Dynamic Strength",    focus: "Max styrke · neural tilpasning",  color: C.blue   },
+        { period: "30. jun – 20. sep", weeks: 12, name: "Built Like a Badass", focus: "Rekomp · hypertrofi · boksning",  color: C.green  },
+        { period: "22. sep – 15. nov", weeks: 8,  name: "SBS / Styrkeblok",    focus: "Styrke tilbage · peaking",        color: C.red    },
+        { period: "17. nov – 27. dec", weeks: 6,  name: "GPP / Atletisk base", focus: "Generel form · deload · reset",   color: C.purple },
+      ],
+      2027: [
+        { period: "Jan – Mar", weeks: 12, name: "Hybrid Fase 1", focus: "Styrke + konditionsfundament", color: C.blue   },
+        { period: "Apr – Jun", weeks: 12, name: "Hybrid Fase 2", focus: "Atletisk kapacitet op",        color: C.green  },
+        { period: "Jul – Sep", weeks: 12, name: "Hybrid Fase 3", focus: "Sport-specifik kondition",     color: C.red    },
+        { period: "Okt – Dec", weeks: 12, name: "Styrke / Peak", focus: "Max styrke · PR-fokus",        color: C.purple },
+      ],
+      2028: [
+        { period: "Jan – Jun", weeks: 24, name: "Hybrid Advanced", focus: "Elite atletisk form",    color: C.blue  },
+        { period: "Jul – Dec", weeks: 24, name: "Specifik Prep",   focus: "TBD – baseret på 2027", color: C.green },
+      ],
+    };
+
+    const DATES_2026 = [
+      { key: "maj", start: new Date("2026-05-18"), end: new Date("2026-06-28") },
+      { key: "jun", start: new Date("2026-06-30"), end: new Date("2026-09-20") },
+      { key: "sep", start: new Date("2026-09-22"), end: new Date("2026-11-15") },
+      { key: "nov", start: new Date("2026-11-17"), end: new Date("2026-12-27") },
+    ];
+
+    function getTag(year, period) {
+      if (year !== 2026) return null;
+      const now = new Date();
+      for (const { key, start, end } of DATES_2026) {
+        if (!period.toLowerCase().includes(key)) continue;
+        if (now >= start && now <= end) return "NU";
+        if (start > now && (start - now) <= 8 * 86400000) return "SNART";
+      }
+      return null;
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // GBRS TESTS
+    // ═══════════════════════════════════════════════════════════
+    const TESTS = [
+      { key: "benchPress",   label: "Bench Press",   rl: "Bench",    unit: "reps", std: 10,                  elite: 15,                  pro: 20,    up: true  },
+      { key: "pullUps",      label: "Pull-ups",       rl: "Pull-ups", unit: "reps", std: 10,                  elite: 15,                  pro: 20,    up: true  },
+      { key: "trapDL",       label: "Trap Bar DL",    rl: "Trap DL",  unit: "kg",   std: Math.round(BW*1.5), elite: Math.round(BW*1.75), pro: BW*2, up: true  },
+      { key: "plank",        label: "Planke",         rl: "Planke",   unit: "sek",  std: 120,                 elite: 150,                 pro: 180,   up: true  },
+      { key: "farmersCarry", label: "Farmer's Carry", rl: "Farmer's", unit: "fod",  std: 175,                 elite: 225,                 pro: 250,   up: true  },
+      { key: "run800",       label: "800m Løb",       rl: "800m",     unit: "sek",  std: 195,                 elite: 180,                 pro: 165,   up: false },
+    ];
+
+    function calcScore(t, val) {
+      const v = parseFloat(val);
+      if (!val || isNaN(v) || v <= 0) return 0;
+      const { std, elite, pro, up } = t;
+      if (up) {
+        if (v >= pro)   return 100;
+        if (v >= elite) return Math.round(66 + (v - elite) / (pro - elite) * 34);
+        if (v >= std)   return Math.round(33 + (v - std)   / (elite - std) * 33);
+        return Math.max(1, Math.round((v / std) * 33));
+      } else {
+        if (v <= pro)   return 100;
+        if (v <= elite) return Math.round(66 + (elite - v) / (elite - pro) * 34);
+        if (v <= std)   return Math.round(33 + (std - v)   / (std - elite) * 33);
+        return Math.max(0, Math.round(33 * Math.max(0, 1 - (v - std) / 60)));
+      }
+    }
+
+    function tierOf(s) {
+      if (s >= 100) return ["Be A Pro", C.amber];
+      if (s >= 66)  return ["Elite",    C.purple];
+      if (s >= 33)  return ["Standard", C.blue];
+      if (s > 0)    return ["Under",    C.soft];
+      return ["–", "#D1D5DB"];
+    }
+
+    function toMmss(val) {
+      const v = parseInt(val);
+      if (!val || isNaN(v) || v <= 0) return "";
+      return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, "0")}`;
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // INITIAL STATE
+    // ═══════════════════════════════════════════════════════════
+    const INIT = {
+      scores:  { benchPress: "", pullUps: "", trapDL: "", plank: "", farmersCarry: "", run800: "" },
+      history: [],
+      prs:     { squat: [], bench: [], deadlift: [] },
+      wLog:    [],
+      goalW:   "90",
+      goals: {
+        "2026": [
+          { id: 1, text: "Afslutte Dynamic Strength (28. jun)", done: false },
+          { id: 2, text: "Starte BLAB i juni", done: false },
+          { id: 3, text: "Tag første GBRS-test", done: false },
+          { id: 4, text: "Nå Standard på alle GBRS tests", done: false },
+        ],
+        "2027": [
+          { id: 1, text: "Starte Hybrid i januar", done: false },
+          { id: 2, text: "Nå Elite på 3+ GBRS tests", done: false },
+          { id: 3, text: "Ny squat / deadlift PR", done: false },
+        ],
+        "2028": [
+          { id: 1, text: "Nå Be A Pro på GBRS", done: false },
+          { id: 2, text: "Hybrid Advanced gennemført", done: false },
+        ],
+      },
+    };
+
+    // ═══════════════════════════════════════════════════════════
+    // SHARED STYLES
+    // ═══════════════════════════════════════════════════════════
+    const sCard  = { background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: 20, marginBottom: 12 };
+    const sLabel = { display: "block", fontSize: 11, fontWeight: 600, color: C.soft, textTransform: "uppercase", letterSpacing: 0.7, marginBottom: 8 };
+    const sInput = { width: "100%", border: `1px solid ${C.border}`, borderRadius: 7, padding: "9px 12px", fontSize: 14, color: C.text, background: "#F9F8F4", outline: "none", fontFamily: "'DM Sans', sans-serif", boxSizing: "border-box" };
+    const sBtn   = { background: C.text, color: "#fff", border: "none", borderRadius: 7, padding: "9px 20px", fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: "'DM Sans', sans-serif", whiteSpace: "nowrap" };
+
+    // ═══════════════════════════════════════════════════════════
+    // SVG RADAR CHART
+    // ═══════════════════════════════════════════════════════════
+    function SvgRadar({ scores }) {
+      const W = 280, H = 250, cx = 140, cy = 125, maxR = 85;
+      const n = TESTS.length;
+      const ang  = i => (i * 2 * Math.PI / n) - Math.PI / 2;
+      const pt   = (i, r) => [cx + r * Math.cos(ang(i)), cy + r * Math.sin(ang(i))];
+      const poly = vals => vals.map((s, i) => pt(i, maxR * Math.min(Math.max(s, 0), 100) / 100).join(",")).join(" ");
+
+      const data    = TESTS.map(t => calcScore(t, scores[t.key]));
+      const hasData = data.some(s => s > 0);
+
+      return (
+        <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", maxHeight: 250 }}>
+          {/* Reference rings */}
+          {[[33, C.blue], [66, C.purple], [100, C.amber]].map(([pct, col]) => (
+            <polygon key={pct}
+              points={poly(Array(n).fill(pct))}
+              fill="none" stroke={col}
+              strokeWidth={0.8}
+              strokeDasharray={pct < 100 ? "4,3" : "0"}
+              opacity={0.35}
+            />
+          ))}
+
+          {/* Axes */}
+          {TESTS.map((_, i) => {
+            const [x, y] = pt(i, maxR);
+            return <line key={i} x1={cx} y1={cy} x2={x} y2={y} stroke={C.border} strokeWidth={1} />;
+          })}
+
+          {/* Data polygon */}
+          {hasData && (
+            <polygon points={poly(data)}
+              fill={C.blue} fillOpacity={0.18}
+              stroke={C.blue} strokeWidth={2}
+            />
+          )}
+
+          {/* Dots */}
+          {data.map((s, i) => {
+            if (!s) return null;
+            const [x, y] = pt(i, maxR * Math.min(s, 100) / 100);
+            return <circle key={i} cx={x} cy={y} r={3} fill={C.blue} />;
+          })}
+
+          {/* Labels */}
+          {TESTS.map((t, i) => {
+            const a  = ang(i);
+            const [lx, ly] = pt(i, maxR + 24);
+            const ca = Math.cos(a);
+            const anchor = Math.abs(ca) < 0.25 ? "middle" : ca > 0 ? "start" : "end";
+            return (
+              <text key={i} x={lx} y={ly}
+                textAnchor={anchor}
+                dominantBaseline="middle"
+                fontSize={10} fill={C.soft}
+                fontFamily="DM Sans, sans-serif"
+              >{t.rl}</text>
+            );
+          })}
+        </svg>
+      );
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // SVG LINE CHART
+    // ═══════════════════════════════════════════════════════════
+    function SvgLine({ data }) {
+      if (!data || data.length < 2) return null;
+      const W = 300, H = 90;
+      const pad = { t: 12, r: 8, b: 8, l: 32 };
+      const iW  = W - pad.l - pad.r;
+      const iH  = H - pad.t - pad.b;
+
+      const vals = data.map(d => d.weight);
+      const lo   = Math.floor(Math.min(...vals) - 2);
+      const hi   = Math.ceil(Math.max(...vals) + 2);
+      const rng  = hi - lo || 1;
+
+      const xOf = i => pad.l + (data.length > 1 ? (i / (data.length - 1)) * iW : iW / 2);
+      const yOf = v => pad.t + iH - ((v - lo) / rng) * iH;
+
+      const pts = data.map((d, i) => `${xOf(i)},${yOf(d.weight)}`).join(" ");
+
+      return (
+        <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: H }}>
+          {[lo, Math.round((lo + hi) / 2), hi].map(v => (
+            <g key={v}>
+              <line x1={pad.l} y1={yOf(v)} x2={W - pad.r} y2={yOf(v)}
+                stroke={C.border} strokeWidth={1}
+                strokeDasharray={v !== lo && v !== hi ? "3,3" : "0"} />
+              <text x={pad.l - 4} y={yOf(v)} textAnchor="end" dominantBaseline="middle"
+                fontSize={9} fill={C.soft}>{v}</text>
+            </g>
+          ))}
+          <polyline points={pts} fill="none" stroke={C.blue} strokeWidth={2}
+            strokeLinejoin="round" strokeLinecap="round" />
+          {data.map((d, i) => (
+            <circle key={i} cx={xOf(i)} cy={yOf(d.weight)} r={3} fill={C.blue} />
+          ))}
+        </svg>
+      );
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // ÅRSPLAN TAB
+    // ═══════════════════════════════════════════════════════════
+    function AarsplanTab() {
+      return (
+        <div style={{ paddingTop: 20 }}>
+          {[2026, 2027, 2028].map(year => (
+            <div key={year} style={{ marginBottom: 28 }}>
+              <div style={{
+                fontFamily: "'Barlow Condensed', sans-serif",
+                fontSize: 32, fontWeight: 900, letterSpacing: 1, color: C.text,
+                paddingBottom: 8, marginBottom: 10, borderBottom: `2px solid ${C.text}`,
+                display: "flex", alignItems: "baseline", gap: 10,
+              }}>
+                {year}
+                {year === 2026 && (
+                  <span style={{ fontSize: 12, fontFamily: "'DM Sans', sans-serif", fontWeight: 600, color: C.green, letterSpacing: 0 }}>
+                    ← Aktiv
+                  </span>
+                )}
+              </div>
+
+              {PLAN[year].map((phase, i) => {
+                const tag = getTag(year, phase.period);
+                return (
+                  <div key={i} style={{
+                    background: tag === "NU" ? `${phase.color}12` : C.card,
+                    border: `1px solid ${tag === "NU" ? phase.color : C.border}`,
+                    borderLeft: `4px solid ${phase.color}`,
+                    borderRadius: "0 10px 10px 0",
+                    padding: "13px 16px", marginBottom: 9,
+                    display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12,
+                  }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 3, flexWrap: "wrap" }}>
+                        <span style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 16, fontWeight: 700, letterSpacing: 0.3, color: C.text }}>
+                          {phase.name}
+                        </span>
+                        {tag && (
+                          <span style={{
+                            fontSize: 9, fontWeight: 800, letterSpacing: 0.8, textTransform: "uppercase",
+                            background: tag === "NU" ? phase.color : C.amber,
+                            color: "#fff", padding: "2px 7px", borderRadius: 20,
+                          }}>{tag}</span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: 12, color: C.soft }}>{phase.focus}</div>
+                    </div>
+                    <div style={{ textAlign: "right", flexShrink: 0 }}>
+                      <div style={{ fontSize: 12, fontWeight: 600, color: C.text, whiteSpace: "nowrap", marginBottom: 4 }}>
+                        {phase.period}
+                      </div>
+                      <span style={{ fontSize: 10, background: phase.color, color: "#fff", borderRadius: 4, padding: "2px 7px", display: "inline-block" }}>
+                        {phase.weeks} uger
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // GBRS TAB
+    // ═══════════════════════════════════════════════════════════
+    function GBRSTab({ scores, setScores, history, setHistory }) {
+      const tested = TESTS.filter(t => parseFloat(scores[t.key]) > 0).length;
+      const avg    = tested > 0 ? Math.round(TESTS.reduce((s, t) => s + calcScore(t, scores[t.key]), 0) / TESTS.length) : 0;
+
+      function logTest() {
+        if (tested === 0) return;
+        setHistory(p => [{ date: new Date().toLocaleDateString("da-DK"), total: avg, snap: { ...scores } }, ...p]);
+      }
+
+      return (
+        <div style={{ paddingTop: 20 }}>
+          {/* Radar card */}
+          <div style={{ ...sCard }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+              <span style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 18, fontWeight: 700, letterSpacing: 0.5 }}>
+                PERFORMANCE TEST
+              </span>
+              <span style={{
+                background: avg > 0 ? C.text : C.border,
+                color: avg > 0 ? "#fff" : C.soft,
+                fontSize: 13, fontWeight: 700, padding: "3px 14px", borderRadius: 20,
+              }}>
+                {avg > 0 ? `${avg} / 100` : "Ingen data"}
+              </span>
+            </div>
+
+            <div style={{ display: "flex", gap: 16, marginBottom: 10, flexWrap: "wrap" }}>
+              {[["Standard","33",C.blue],["Elite","66",C.purple],["Be A Pro","100",C.amber]].map(([lbl,sc,col]) => (
+                <div key={lbl} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11, color: C.soft }}>
+                  <div style={{ width: 8, height: 8, borderRadius: "50%", background: col, flexShrink: 0 }} />
+                  {lbl} = {sc}
+                </div>
+              ))}
+            </div>
+
+            <SvgRadar scores={scores} />
+          </div>
+
+          {/* Input grid */}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 12 }}>
+            {TESTS.map(t => {
+              const s = calcScore(t, scores[t.key]);
+              const [tierLabel, tierColor] = tierOf(s);
+              return (
+                <div key={t.key} style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: "13px 14px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 7 }}>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: C.text }}>{t.label}</span>
+                    <span style={{ fontSize: 10, fontWeight: 700, color: tierColor, textTransform: "uppercase" }}>{tierLabel}</span>
+                  </div>
+                  <input
+                    type="number"
+                    value={scores[t.key]}
+                    onChange={e => setScores(p => ({ ...p, [t.key]: e.target.value }))}
+                    placeholder={`Indtast ${t.unit}`}
+                    style={{ ...sInput, padding: "6px 10px", fontSize: 13, marginBottom: 6 }}
+                  />
+                  {/* Standards row */}
+                  <div style={{ display: "flex", gap: 4, marginBottom: 4 }}>
+                    {[
+                      ["Std",  t.std,  C.blue],
+                      ["Elite",t.elite,C.purple],
+                      ["Pro",  t.pro,  C.amber],
+                    ].map(([lbl, val, col]) => {
+                      const display = (t.key === "plank" || t.key === "run800") ? toMmss(val) : val;
+                      return (
+                        <div key={lbl} style={{
+                          flex: 1, textAlign: "center",
+                          background: `${col}15`,
+                          border: `1px solid ${col}40`,
+                          borderRadius: 5, padding: "3px 2px",
+                        }}>
+                          <div style={{ fontSize: 8, color: col, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.5 }}>{lbl}</div>
+                          <div style={{ fontSize: 11, fontWeight: 600, color: C.text }}>{display}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div style={{ fontSize: 10, color: C.soft }}>
+                    {t.unit}
+                    {(t.key === "plank" || t.key === "run800") && scores[t.key] && (
+                      <span style={{ marginLeft: 4 }}>= {toMmss(scores[t.key])}</span>
+                    )}
+                  </div>
+                  <div style={{ height: 2, background: C.border, borderRadius: 1, marginTop: 7 }}>
+                    <div style={{
+                      height: "100%", borderRadius: 1, transition: "width 0.4s",
+                      width: `${s}%`,
+                      background: s >= 66 ? C.purple : s >= 33 ? C.blue : s > 0 ? C.soft : "transparent",
+                    }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div style={{ ...sCard, padding: "11px 16px", marginBottom: 12, fontSize: 11, color: C.soft, lineHeight: 1.6 }}>
+            Standarder ({BW} kg) — Trap Bar: {Math.round(BW*1.5)} / {Math.round(BW*1.75)} / {BW*2} kg for 5 reps · Farmer's Carry: BV i hænder
+          </div>
+
+          <button onClick={logTest} style={{ ...sBtn, width: "100%", padding: 13, fontSize: 15, borderRadius: 10 }}>
+            Log test i dag
+          </button>
+
+          {history.length > 0 && (
+            <div style={{ marginTop: 18 }}>
+              <span style={sLabel}>Historik</span>
+              {history.slice(0, 5).map((e, i) => (
+                <div key={i} style={{
+                  background: C.card, border: `1px solid ${C.border}`, borderRadius: 8,
+                  padding: "10px 14px", marginBottom: 7,
+                  display: "flex", justifyContent: "space-between",
+                }}>
+                  <span style={{ fontSize: 13, color: C.soft }}>{e.date}</span>
+                  <span style={{ fontSize: 14, fontWeight: 700, color: C.text }}>{e.total} / 100</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // PR TAB
+    // ═══════════════════════════════════════════════════════════
+    function PRsTab({ prs, setPrs }) {
+      const [form, setForm] = useState({ squat: { w: "", r: "" }, bench: { w: "", r: "" }, deadlift: { w: "", r: "" } });
+      const exercises = [{ key: "squat", lbl: "Squat" }, { key: "bench", lbl: "Bench Press" }, { key: "deadlift", lbl: "Deadlift" }];
+
+      function addPR(k) {
+        const { w, r } = form[k];
+        if (!w) return;
+        setPrs(p => ({ ...p, [k]: [{ date: new Date().toLocaleDateString("da-DK"), weight: +w, reps: +r || 1 }, ...p[k]] }));
+        setForm(p => ({ ...p, [k]: { w: "", r: "" } }));
+      }
+
+      function bestOf(entries) {
+        return entries.length ? entries.reduce((b, e) => e.weight > b.weight ? e : b, entries[0]) : null;
+      }
+
+      return (
+        <div style={{ paddingTop: 20 }}>
+          {exercises.map(({ key, lbl }) => {
+            const best = bestOf(prs[key]);
+            return (
+              <div key={key} style={{ ...sCard }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14 }}>
+                  <div>
+                    <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 22, fontWeight: 700, letterSpacing: 0.5, color: C.text }}>
+                      {lbl}
+                    </div>
+                    <div style={{ fontSize: 12, color: C.soft, marginTop: 2 }}>
+                      {best ? `Bedste: ${best.weight} kg × ${best.reps} — ${best.date}` : "Ingen log endnu"}
+                    </div>
+                  </div>
+                  {best && (
+                    <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 36, fontWeight: 900, lineHeight: 1, color: C.text }}>
+                      {best.weight}<span style={{ fontSize: 14, fontWeight: 500 }}>kg</span>
+                    </div>
+                  )}
+                </div>
+
+                <div style={{ display: "flex", gap: 8, marginBottom: prs[key].length ? 12 : 0 }}>
+                  <input type="number" value={form[key].w}
+                    onChange={e => setForm(p => ({ ...p, [key]: { ...p[key], w: e.target.value } }))}
+                    onKeyDown={e => e.key === "Enter" && addPR(key)}
+                    placeholder="Vægt (kg)" style={{ ...sInput, flex: 2 }} />
+                  <input type="number" value={form[key].r}
+                    onChange={e => setForm(p => ({ ...p, [key]: { ...p[key], r: e.target.value } }))}
+                    onKeyDown={e => e.key === "Enter" && addPR(key)}
+                    placeholder="Reps" style={{ ...sInput, flex: 1 }} />
+                  <button onClick={() => addPR(key)} style={sBtn}>Log</button>
+                </div>
+
+                {prs[key].slice(0, 4).map((e, i) => (
+                  <div key={i} style={{
+                    display: "flex", justifyContent: "space-between",
+                    padding: "6px 0", borderTop: `1px solid ${C.border}`, fontSize: 13,
+                  }}>
+                    <span style={{ color: C.soft }}>{e.date}</span>
+                    <span style={{ fontWeight: 600, color: C.text }}>{e.weight} kg × {e.reps}</span>
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // WEIGHT TAB
+    // ═══════════════════════════════════════════════════════════
+    function VaegtTab({ wLog, setWLog, goalW, setGoalW }) {
+      const [input, setInput] = useState("");
+      const current = wLog.length > 0 ? wLog[wLog.length - 1].weight : BW;
+      const diff    = (current - parseFloat(goalW || BW)).toFixed(1);
+
+      function logWeight() {
+        if (!input) return;
+        setWLog(p => [...p, { date: new Date().toLocaleDateString("da-DK"), weight: parseFloat(input) }]);
+        setInput("");
+      }
+
+      return (
+        <div style={{ paddingTop: 20 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, marginBottom: 14 }}>
+            {[
+              ["Start",     `${BW} kg`,           "baseline"],
+              ["Nuværende", `${current} kg`,        "senest logget"],
+              ["Til mål",   `${Math.abs(diff)} kg`, parseFloat(diff) > 0 ? "at tabe" : "nået!"],
+            ].map(([l, v, sub]) => (
+              <div key={l} style={{ ...sCard, padding: "14px 10px", textAlign: "center", marginBottom: 0 }}>
+                <div style={{ fontSize: 10, color: C.soft, textTransform: "uppercase", letterSpacing: 0.5 }}>{l}</div>
+                <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 22, fontWeight: 900, color: C.text, lineHeight: 1.1, margin: "4px 0 2px" }}>{v}</div>
+                <div style={{ fontSize: 10, color: C.soft }}>{sub}</div>
+              </div>
+            ))}
+          </div>
+
+          {wLog.length >= 3 && (
+            <div style={{ ...sCard }}>
+              <span style={sLabel}>Vægtudvikling</span>
+              <SvgLine data={wLog} />
+            </div>
+          )}
+
+          <div style={{ ...sCard }}>
+            <span style={sLabel}>Målvægt</span>
+            <input type="number" value={goalW} onChange={e => setGoalW(e.target.value)}
+              placeholder="f.eks. 90" style={sInput} />
+          </div>
+
+          <div style={{ ...sCard }}>
+            <span style={sLabel}>Log vægt i dag</span>
+            <div style={{ display: "flex", gap: 8 }}>
+              <input type="number" value={input}
+                onChange={e => setInput(e.target.value)}
+                onKeyDown={e => e.key === "Enter" && logWeight()}
+                placeholder="Vægt (kg)" style={{ ...sInput, flex: 1 }} />
+              <button onClick={logWeight} style={sBtn}>Log</button>
+            </div>
+          </div>
+
+          {wLog.length > 0 && (
+            <div style={{ ...sCard }}>
+              <span style={sLabel}>Historik</span>
+              {[...wLog].reverse().slice(0, 8).map((e, i) => (
+                <div key={i} style={{
+                  display: "flex", justifyContent: "space-between",
+                  padding: "7px 0",
+                  borderBottom: i < Math.min(wLog.length, 8) - 1 ? `1px solid ${C.border}` : "none",
+                  fontSize: 14,
+                }}>
+                  <span style={{ color: C.soft }}>{e.date}</span>
+                  <span style={{ fontWeight: 600, color: C.text }}>{e.weight} kg</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // GOALS TAB
+    // ═══════════════════════════════════════════════════════════
+    function MaalTab({ goals, setGoals }) {
+      const [inputs, setInputs] = useState({ "2026": "", "2027": "", "2028": "" });
+
+      function add(year) {
+        const text = inputs[year].trim();
+        if (!text) return;
+        setGoals(p => ({ ...p, [year]: [...(p[year] || []), { id: Date.now(), text, done: false }] }));
+        setInputs(p => ({ ...p, [year]: "" }));
+      }
+
+      function toggle(year, id) {
+        setGoals(p => ({ ...p, [year]: p[year].map(g => g.id === id ? { ...g, done: !g.done } : g) }));
+      }
+
+      function remove(year, id) {
+        setGoals(p => ({ ...p, [year]: p[year].filter(g => g.id !== id) }));
+      }
+
+      return (
+        <div style={{ paddingTop: 20 }}>
+          {["2026", "2027", "2028"].map(year => {
+            const list = goals[year] || [];
+            const done = list.filter(g => g.done).length;
+            return (
+              <div key={year} style={{ ...sCard }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                  <span style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 28, fontWeight: 900, color: C.text }}>{year}</span>
+                  <span style={{ fontSize: 13, color: C.soft }}>{done}/{list.length} klaret</span>
+                </div>
+
+                {list.length > 0 && (
+                  <div style={{ height: 2, background: C.border, borderRadius: 1, marginBottom: 12 }}>
+                    <div style={{
+                      height: "100%", background: C.green, borderRadius: 1, transition: "width 0.3s",
+                      width: `${list.length > 0 ? (done / list.length) * 100 : 0}%`,
+                    }} />
+                  </div>
+                )}
+
+                <div style={{ display: "flex", flexDirection: "column", gap: 7, marginBottom: 12 }}>
+                  {list.map(g => (
+                    <div key={g.id} style={{
+                      display: "flex", alignItems: "center", gap: 10, padding: "8px 10px",
+                      background: g.done ? "#F0FDF4" : "#F9F8F4",
+                      border: `1px solid ${g.done ? "#BBF7D0" : C.border}`,
+                      borderRadius: 7,
+                    }}>
+                      <input type="checkbox" checked={g.done} onChange={() => toggle(year, g.id)}
+                        style={{ cursor: "pointer", accentColor: C.green, flexShrink: 0 }} />
+                      <span style={{
+                        flex: 1, fontSize: 14,
+                        color: g.done ? C.soft : C.text,
+                        textDecoration: g.done ? "line-through" : "none",
+                      }}>{g.text}</span>
+                      <button onClick={() => remove(year, g.id)} style={{
+                        background: "none", border: "none", color: C.soft,
+                        cursor: "pointer", fontSize: 18, lineHeight: 1, padding: "0 3px",
+                      }}>×</button>
+                    </div>
+                  ))}
+                </div>
+
+                <div style={{ display: "flex", gap: 8 }}>
+                  <input type="text" value={inputs[year]}
+                    onChange={e => setInputs(p => ({ ...p, [year]: e.target.value }))}
+                    onKeyDown={e => e.key === "Enter" && add(year)}
+                    placeholder="Tilføj mål..." style={{ ...sInput, flex: 1, padding: "8px 12px", fontSize: 13 }} />
+                  <button onClick={() => add(year)} style={{ ...sBtn, padding: "8px 18px", fontSize: 16 }}>+</button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // MAIN APP
+    // ═══════════════════════════════════════════════════════════
+    function App() {
+      const [tab,     setTab]     = useState("aarsplan");
+      const [scores,  setScores]  = useState(INIT.scores);
+      const [history, setHistory] = useState(INIT.history);
+      const [prs,     setPrs]     = useState(INIT.prs);
+      const [wLog,    setWLog]    = useState(INIT.wLog);
+      const [goalW,   setGoalW]   = useState(INIT.goalW);
+      const [goals,   setGoals]   = useState(INIT.goals);
+
+      useEffect(() => {
+        try {
+          const d = localStorage.getItem(KEY);
+          if (!d) return;
+          const p = JSON.parse(d);
+          if (p.scores)  setScores(s  => ({ ...s,  ...p.scores  }));
+          if (p.history) setHistory(p.history);
+          if (p.prs)     setPrs(s     => ({ ...s,  ...p.prs     }));
+          if (p.wLog)    setWLog(p.wLog);
+          if (p.goalW)   setGoalW(p.goalW);
+          if (p.goals)   setGoals(s   => ({ ...s,  ...p.goals   }));
+        } catch {}
+      }, []);
+
+      useEffect(() => {
+        try { localStorage.setItem(KEY, JSON.stringify({ scores, history, prs, wLog, goalW, goals })); }
+        catch {}
+      }, [scores, history, prs, wLog, goalW, goals]);
+
+      const TABS = [
+        { k: "aarsplan", l: "Årsplan"   },
+        { k: "gbrs",     l: "GBRS Test" },
+        { k: "prs",      l: "Løfte PR"  },
+        { k: "vaegt",    l: "Vægt"      },
+        { k: "maal",     l: "Mål"       },
+      ];
+
+      return (
+        <div style={{ fontFamily: "'DM Sans', sans-serif", background: C.bg, minHeight: "100vh" }}>
+
+          {/* Header */}
+          <div style={{ background: "#111111", padding: "18px 20px 14px" }}>
+            <div style={{
+              fontFamily: "'Barlow Condensed', sans-serif",
+              fontSize: 28, fontWeight: 900, color: "#fff", letterSpacing: 2, textTransform: "uppercase",
+            }}>
+              Atleten
+            </div>
+            <div style={{ fontSize: 12, color: "rgba(255,255,255,0.4)", marginTop: 2, letterSpacing: 0.3 }}>
+              Kevin Pedersen · {BW} kg · 2026–2028
+            </div>
+          </div>
+
+          {/* Tab nav */}
+          <div style={{
+            display: "flex", background: "#fff", borderBottom: `1px solid ${C.border}`,
+            overflowX: "auto", WebkitOverflowScrolling: "touch",
+            position: "sticky", top: 0, zIndex: 10,
+            msOverflowStyle: "none", scrollbarWidth: "none",
+          }}>
+            {TABS.map(({ k, l }) => (
+              <button key={k} onClick={() => setTab(k)} style={{
+                flex: "none", padding: "12px 16px", fontSize: 13,
+                fontWeight: tab === k ? 600 : 400,
+                color: tab === k ? C.text : C.soft,
+                background: "none", border: "none",
+                borderBottom: tab === k ? `2px solid ${C.text}` : "2px solid transparent",
+                cursor: "pointer", fontFamily: "'DM Sans', sans-serif", whiteSpace: "nowrap",
+                transition: "color 0.15s",
+              }}>
+                {l}
+              </button>
+            ))}
+          </div>
+
+          {/* Content */}
+          <div style={{ padding: "0 16px 80px", maxWidth: 600, margin: "0 auto" }}>
+            {tab === "aarsplan" && <AarsplanTab />}
+            {tab === "gbrs"     && <GBRSTab scores={scores} setScores={setScores} history={history} setHistory={setHistory} />}
+            {tab === "prs"      && <PRsTab prs={prs} setPrs={setPrs} />}
+            {tab === "vaegt"    && <VaegtTab wLog={wLog} setWLog={setWLog} goalW={goalW} setGoalW={setGoalW} />}
+            {tab === "maal"     && <MaalTab goals={goals} setGoals={setGoals} />}
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
+
+</body>
+</html>
